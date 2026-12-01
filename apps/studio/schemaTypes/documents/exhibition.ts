@@ -85,7 +85,11 @@ export const exhibitionType = defineType({
       name: 'content',
       title: 'Page content',
       type: 'array',
-      of: [{ type: 'exhibitionFullImageBlock' }, { type: 'exhibitionTwoColumnBlock' }],
+      of: [
+        { type: 'exhibitionFullImageBlock' },
+        { type: 'exhibitionTwoColumnBlock' },
+        { type: 'exhibitionLinkBlock' }
+      ],
       description: 'Blocks shown on the exhibition single page.'
     })
   ],

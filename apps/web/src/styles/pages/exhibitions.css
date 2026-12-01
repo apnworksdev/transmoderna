@@ -1322,3 +1322,72 @@ html[data-exhibitions-view='full'] .page-exhibitions,
     margin-top: 20px;
   }
 }
+
+/* Link / virtual experience block */
+
+.exhibition-link {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--border-radius);
+}
+
+.exhibition-link--embed .exhibition-link-frame,
+.exhibition-link--link:has(.exhibition-link-preview) {
+  height: var(--exhibition-block-height);
+}
+
+.exhibition-link-frame iframe,
+.exhibition-link-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: var(--border-radius);
+  object-fit: cover;
+}
+
+.exhibition-link-preview {
+  position: absolute;
+  inset: 0;
+}
+
+.exhibition-link-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 22px 0;
+}
+
+.exhibition-link--link:has(.exhibition-link-preview) .exhibition-link-body {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 22px;
+}
+
+.exhibition-link-title {
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-xs);
+  text-transform: uppercase;
+}
+
+.exhibition-link-description {
+  white-space: pre-wrap;
+}
+
+.exhibition-link-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 16px;
+  background-color: rgba(76, 76, 76, 0.35);
+  border: solid 0.25px var(--gray-color);
+  border-radius: var(--border-radius);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-xs);
+  font-weight: var(--font-weight-light);
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+}

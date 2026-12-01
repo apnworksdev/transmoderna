@@ -131,6 +131,17 @@ export type ExhibitionContentBlock =
       _key: string;
       left?: ExhibitionColumn;
       right?: ExhibitionColumn;
+    }
+  | {
+      _type: 'exhibitionLinkBlock';
+      _key: string;
+      title?: string;
+      description?: string;
+      url?: string;
+      display?: 'embed' | 'link';
+      buttonLabel?: string;
+      previewImage?: SanityImageWithAlt;
+      openIn?: 'page' | 'newTab' | 'sameTab';
     };
 
 export type ExhibitionDocument = {
@@ -591,6 +602,15 @@ const exhibitionContentProjection = `content[]{
       media ${exhibitionMediaProjection},
       text { title, content, footnote }
     }
+  },
+  _type == "exhibitionLinkBlock" => {
+    title,
+    description,
+    url,
+    display,
+    buttonLabel,
+    openIn,
+    previewImage { ..., alt, asset->{ url, mimeType } }
   }
 }`;
 
@@ -991,4 +1011,42 @@ export async function getAbout(): Promise<AboutDocument | null> {
     { id: ABOUT_DOCUMENT_ID },
     null
   );
+}
+
+export type ExhibitionLinkBlock = Extract<ExhibitionContentBlock, { _type: 'exhibitionLinkBlock' }>;
+
+/** URL of the full-screen wrapper page for an exhibition's link block. */
+export function exhibitionExperienceHref(slug: string, blockKey?: string): string {
+  const base = `/exhibitions/${encodeURIComponent(slug)}/experience`;
+  return blockKey ? `${base}?block=${encodeURIComponent(blockKey)}` : base;
+}
+
+/** The link block a wrapper page shows: the one with `blockKey`, else the first one. */
+export function findExhibitionLinkBlock(
+  exhibition: ExhibitionDocument,
+  blockKey?: string | null
+): ExhibitionLinkBlock | undefined {
+  const links = (exhibition.content ?? []).filter(
+    (block): block is ExhibitionLinkBlock => block._type === 'exhibitionLinkBlock' && Boolean(block.url?.trim())
+  );
+  return blockKey ? links.find((block) => block._key === blockKey) : links[0];
+}
+
+/** Link block destination; site folder paths (/experiences/x/) get index.html so they also load in local dev. */
+export function exhibitionLinkUrl(url: string | undefined): string | undefined {
+  const trimmed = url?.trim();
+  if (!trimmed) return undefined;
+  return trimmed.startsWith('/') && !trimmed.startsWith('//') && trimmed.endsWith('/')
+    ? `${trimmed}index.html`
+    : trimmed;
+}
+
+/** 1200×630 JPEG for link previews (Open Graph); crops around the hotspot. */
+export function shareImageUrl(source: SanityImageSource | null | undefined): string | undefined {
+  if (!imageBuilder || source == null) return undefined;
+  try {
+    return imageBuilder.image(source).width(1200).height(630).fit('crop').format('jpg').quality(80).url();
+  } catch {
+    return undefined;
+  }
 }

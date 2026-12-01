@@ -1,0 +1,58 @@
+---
+import type { ExhibitionContentBlock } from '../../lib/sanity';
+import { exhibitionExperienceHref, exhibitionLinkUrl } from '../../lib/sanity';
+import SanityImage from '../SanityImage.astro';
+
+interface Props {
+  block: Extract<ExhibitionContentBlock, { _type: 'exhibitionLinkBlock' }>;
+  title: string;
+  slug?: string;
+  /** First link block on the exhibition: its wrapper page URL needs no block id. */
+  isFirst?: boolean;
+}
+
+const { block, title, slug, isFirst = true } = Astro.props;
+const url = exhibitionLinkUrl(block.url);
+const display = block.display ?? 'link';
+const openIn = block.openIn ?? 'page';
+const label = block.buttonLabel?.trim() || 'Virtual experience';
+const frameTitle = block.title || `${title} — virtual experience`;
+
+const wrapperHref =
+  openIn === 'page' && slug ? exhibitionExperienceHref(slug, isFirst ? undefined : block._key) : null;
+const href = wrapperHref ?? url;
+const linkAttrs = wrapperHref
+  ? { 'data-astro-reload': true }
+  : openIn === 'newTab'
+    ? { target: '_blank', rel: 'noopener noreferrer' }
+    : {};
+---
+
+{
+  url && href ? (
+    <section class:list={['exhibition-link', `exhibition-link--${display}`]}>
+      {display === 'embed' ? (
+        <div class="exhibition-link-frame">
+          <iframe
+            src={url}
+            title={frameTitle}
+            loading="lazy"
+            allow="fullscreen; autoplay; accelerometer; gyroscope; xr-spatial-tracking"
+            allowfullscreen
+          />
+        </div>
+      ) : block.previewImage ? (
+        <div class="exhibition-link-preview">
+          <SanityImage image={block.previewImage} altFallback={frameTitle} width={2400} />
+        </div>
+      ) : null}
+      <div class="exhibition-link-body">
+        {block.title ? <h3 class="exhibition-link-title">{block.title}</h3> : null}
+        {block.description ? <p class="exhibition-link-description">{block.description}</p> : null}
+        <a class="exhibition-link-button" href={href} {...linkAttrs}>
+          {display === 'embed' ? 'Open full screen' : label}
+        </a>
+      </div>
+    </section>
+  ) : null
+}

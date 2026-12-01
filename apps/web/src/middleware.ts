@@ -11,7 +11,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
 
-  if (!isHiddenSection || (await isSiteMenuEnabled())) {
+  // Local dev only: PREVIEW_HIDDEN_SECTIONS=true in apps/web/.env shows these pages without touching Sanity.
+  const devPreview = import.meta.env.DEV && import.meta.env.PREVIEW_HIDDEN_SECTIONS === 'true';
+
+  if (!isHiddenSection || devPreview || (await isSiteMenuEnabled())) {
     return next();
   }
 

@@ -1,14 +1,18 @@
 ---
 import type { ExhibitionContentBlock } from '../../lib/sanity';
 import ExhibitionFullImage from './ExhibitionFullImage.astro';
+import ExhibitionLink from './ExhibitionLink.astro';
 import ExhibitionTwoColumn from './ExhibitionTwoColumn.astro';
 
 interface Props {
   blocks?: ExhibitionContentBlock[];
   title: string;
+  /** Exhibition slug, used to build full-screen experience links. */
+  slug?: string;
 }
 
-const { blocks = [], title } = Astro.props;
+const { blocks = [], title, slug } = Astro.props;
+const firstLinkKey = blocks.find((block) => block._type === 'exhibitionLinkBlock')?._key;
 ---
 
 {
@@ -21,6 +25,15 @@ const { blocks = [], title } = Astro.props;
           }
           if (block._type === 'exhibitionTwoColumnBlock') {
             return <ExhibitionTwoColumn block={block} title={title} key={block._key} />;
+          }
+          if (block._type === 'exhibitionLinkBlock') {
+            return <ExhibitionLink
+                block={block}
+                title={title}
+                slug={slug}
+                isFirst={block._key === firstLinkKey}
+                key={block._key}
+              />;
           }
           return null;
         })

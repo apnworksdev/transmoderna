@@ -28,6 +28,7 @@ import { teamMemberType } from './objects/teamMember';
 import { vimeoVideoType } from './objects/vimeoVideo';
 import { exhibitionColumnType } from './objects/exhibitionColumn';
 import { exhibitionFullImageBlockType } from './objects/exhibitionFullImageBlock';
+import { exhibitionLinkBlockType } from './objects/exhibitionLinkBlock';
 import { exhibitionMediaType } from './objects/exhibitionMedia';
 import { exhibitionTextType } from './objects/exhibitionText';
 import { exhibitionTwoColumnBlockType } from './objects/exhibitionTwoColumnBlock';
@@ -46,6 +47,7 @@ export const schemaTypes: SchemaTypeDefinition[] = [
   exhibitionColumnType,
   exhibitionFullImageBlockType,
   exhibitionTwoColumnBlockType,
+  exhibitionLinkBlockType,
   workMediaType,
   footerLinkType,
   siteMenuLinkType,
