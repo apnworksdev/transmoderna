@@ -541,6 +541,20 @@ const camera = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 0.05, 80)
 camera.rotation.order = 'YXZ';
 
 scene.add(new THREE.AmbientLight('#1a1620', 0.15));
+/* House light: a dim cool fill so the building reads when you walk around, fading to nothing toward the screens so
+   they keep their black. Added inside every lit material (no extra lights, next to no cost). The aluminium room has
+   its own light and is left out. HOUSE = overall strength. */
+const HOUSE = 0.125;
+THREE.ShaderChunk.lights_fragment_end += `
+{
+  vec3 hW = cameraPosition + (-vViewPosition) * mat3(viewMatrix);
+  vec3 hN = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+  float away = smoothstep(3.5, 11.0, length((hW.xz - vec2(0.0, 1.0)) * vec2(0.85, 1.0)));
+  if (hW.x < -0.3 && hW.z > 14.82) away = 0.0;
+  float face = 0.62 + 0.38 * max(hN.y, 0.0) + 0.55 * max(-hN.y, 0.0) + 0.12 * abs(hN.x);
+  float patches = 0.85 + 0.15 * sin(hW.x * 1.1 + 1.3) * sin(hW.z * 0.8);
+  reflectedLight.indirectDiffuse += material.diffuseColor * vec3(0.36, 0.40, 0.54) * (${HOUSE.toFixed(3)} * away * face * patches);
+}`;
 
 /* ---------- textures made on canvas ---------- */
 /* Tileable value noise for the material generators. */
@@ -2282,6 +2296,8 @@ hoardPanel(-10.8, DOOR.x0); hoardPanel(DOOR.x1, 10.0);
 // text on the right. The type is the printed artwork itself (TheFlip_ExhibitionText_80x120cm.pdf, one page per plate,
 // rendered to an ink mask below), printed onto a brushed-aluminium face with a soft baked sheen of the venue's spot.
 // Each plate is a real 80 x 120 cm, 3 mm sheet with lit edges, hung 6 mm off the hoarding with a soft contact shadow.
+// additive light that adds colour only: the frame's alpha marks 'screen' pixels for the glow pass, so leave it untouched
+const LIGHT_ADD = { blending:THREE.CustomBlending, blendSrc:THREE.OneFactor, blendDst:THREE.OneFactor, blendSrcAlpha:THREE.ZeroFactor, blendDstAlpha:THREE.OneFactor };
 const PLATE = { w:.80, h:1.20, depth:.003, gap:.006, px:1536 };   // size in metres; px = texture width (the masks are 1536 x 2304)
 const PLATE_INK = '#11121a';
 const PLAQUES = [   // x: the room's +x runs to the viewer's left when facing the hoarding
@@ -2338,7 +2354,7 @@ PLAQUES.forEach(P => {
   const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace;
   tx.anisotropy = renderer.capabilities.getMaxAnisotropy(); tx.generateMipmaps = true; tx.minFilter = THREE.LinearMipmapLinearFilter;
   const img = new Image(); img.onload = () => { drawPlate(c, P, img); tx.needsUpdate = true; }; img.src = P.ink;
-  const face = new THREE.MeshStandardMaterial({ map:tx, emissiveMap:tx, emissive:new THREE.Color(0.42, 0.45, 0.56),   // baked spot: evenly lit, readable, cool like the photos
+  const face = new THREE.MeshStandardMaterial({ map:tx, emissiveMap:tx, emissive:new THREE.Color(0.74, 0.8, 1.02),   // baked spot: evenly lit, readable, cool like the photos
     metalness:.55, roughness:.4, envMap:cubeRT.texture, envMapIntensity:.18 });
   // box faces: +x, -x, +y, -y, +z, -z. The plate is turned to face the room, so its +z face is the printed front.
   const m = new THREE.Mesh(new THREE.BoxGeometry(PLATE.w, PLATE.h, PLATE.depth), [plateEdgeMat, plateEdgeMat, plateEdgeMat, plateEdgeMat, face, plateEdgeMat]);
@@ -2360,16 +2376,45 @@ PLAQUES.forEach(P => {
       const o = (y*N + x)*4; d[o] = d[o+1] = d[o+2] = Math.round(v*255); d[o+3] = 255;
     }
     g.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(c); return t; };
-  const wallPool = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.6), new THREE.MeshBasicMaterial({ map:pool(3.4, 2.6, 0.45), color:new THREE.Color(0.06, 0.065, 0.08),
-    transparent:true, blending:THREE.AdditiveBlending, depthWrite:false }));
+  // on the wall: only a faint, uneven wash hugging the two plates. No disc: it fades like a gaussian, spills a little
+  // further down than up, and a slow wobble breaks the outline.
+  const wash = (() => { const N = 256, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d');
+    const img = g.createImageData(N, N), d = img.data;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++){
+      const u = (x + .5)/N*2 - 1, v = (y + .5)/N*2 - 1;                       // v > 0 is below the middle
+      const q = Math.pow(Math.abs(u)/.55, 2.6) + Math.pow(Math.abs(v)/(v > 0 ? .62 : .5), 2.2);
+      const wob = 1 + .14*Math.sin(u*5.3 + v*2.1) + .1*Math.sin(v*6.7 - u*3.4);
+      const edge = Math.max(0, 1 - Math.max(Math.abs(u), Math.abs(v))**4);
+      const o = (y*N + x)*4; d[o] = d[o+1] = d[o+2] = Math.round(255*Math.exp(-q*wob*1.1)*edge); d[o+3] = 255;
+    }
+    g.putImageData(img, 0, 0); return new THREE.CanvasTexture(c); })();
+  const wallPool = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 2.7), new THREE.MeshBasicMaterial({ map:wash, color:new THREE.Color(0.075, 0.085, 0.125),
+    transparent:true, ...LIGHT_ADD, depthWrite:false }));
   wallPool.position.set(2.66, 1.6, HOARD_Z - 0.03); wallPool.rotation.y = Math.PI; scene.add(wallPool);
-  const floorPool = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 2.2), new THREE.MeshBasicMaterial({ map:pool(3, 2.2, 0.3), color:new THREE.Color(0.035, 0.038, 0.048),
-    transparent:true, blending:THREE.AdditiveBlending, depthWrite:false }));
+  const floorPool = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 3.4), new THREE.MeshBasicMaterial({ map:pool(4.6, 3.4, 0.3), color:new THREE.Color(0.11, 0.12, 0.17),
+    transparent:true, ...LIGHT_ADD, depthWrite:false }));
   floorPool.position.set(2.66, 0.012, HOARD_Z - 1.0); floorPool.rotation.x = -Math.PI/2; scene.add(floorPool);
 }
 
+// the two lamps by the column that light the texts, each with its beam hanging in the haze (as in the photos)
+{ const beamMat = new THREE.ShaderMaterial({ transparent:true, ...LIGHT_ADD, depthWrite:false, side:THREE.DoubleSide,
+    vertexShader:'varying float vT; varying vec3 vN, vV; void main(){ vT = uv.y; vec4 mv = modelViewMatrix*vec4(position,1.0); vN = normalize(normalMatrix*normal); vV = -mv.xyz; gl_Position = projectionMatrix*mv; }',
+    fragmentShader:'varying float vT; varying vec3 vN, vV; void main(){ float soft = pow(abs(dot(normalize(vN), normalize(vV))), 2.2); float a = soft*pow(max(vT, 0.0001), 2.4)*0.26; gl_FragColor = vec4(vec3(0.55, 0.64, 0.95)*a, 1.0); }' });
+  const housing = new THREE.MeshStandardMaterial({ color:'#141416', roughness:.6, metalness:.4 });
+  const lens = new THREE.MeshBasicMaterial({ color:'#eef2ff', toneMapped:false, transparent:true, ...LIGHT_ADD });
+  const lamp = (from, to) => {
+    const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to), dir = b.clone().sub(a), len = dir.length(); dir.normalize();
+    const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(.055, .075, .2, 20), housing); body.quaternion.copy(turn); body.position.copy(a).addScaledVector(dir, -.1); scene.add(body);
+    const face = new THREE.Mesh(new THREE.CircleGeometry(.052, 24), lens); face.position.copy(a).addScaledVector(dir, .004); face.lookAt(b); scene.add(face);
+    const L = len*0.82, beam = new THREE.Mesh(new THREE.CylinderGeometry(.055, .62, L, 28, 1, true), beamMat);
+    beam.quaternion.copy(turn); beam.position.copy(a).addScaledVector(dir, L/2); scene.add(beam);
+  };
+  lamp([5.05, 2.68, 10.6], [3.16, 1.65, 14.77]);
+  lamp([5.05, 2.82, 8.7], [2.16, 1.65, 14.77]);
+}
 // red PVC strip curtain in the doorway
-{ const stripMat = new THREE.MeshStandardMaterial({ color:'#c0101a', emissive:'#3a0204', roughness:.25, metalness:0, transparent:true, opacity:.72, side:THREE.DoubleSide, depthWrite:false });
+{ const stripMat = new THREE.MeshStandardMaterial({ color:'#c0101a', emissive:'#8a070c', roughness:.25, metalness:0, transparent:true, opacity:.72, side:THREE.DoubleSide, depthWrite:false });
   const n = 8, w = (DOOR.x1-DOOR.x0)/n;
   for (let i=0;i<n;i++){ const st = new THREE.Mesh(new THREE.PlaneGeometry(w*1.15, 2.2), stripMat); st.position.set(DOOR.x0 + w*(i+0.5), 1.12, HOARD_Z + (i%2 ? 0.01 : -0.01)); scene.add(st); } }
 
@@ -2421,12 +2466,12 @@ function foilMaps(tags, under){
 const aluRT = new THREE.WebGLCubeRenderTarget(64, { type:THREE.HalfFloatType, generateMipmaps:true, minFilter:THREE.LinearMipmapLinearFilter });
 const aluCam = new THREE.CubeCamera(0.1, 15, aluRT); aluCam.position.set((ALU.x0+ALU.x1)/2, 1.4, (ALU.z0+ALU.z1)/2); scene.add(aluCam);
 const ALU_FIRST_CHILD = scene.children.length;
-const FOIL = foilMaps(false), FOIL_TAGS = foilMaps(true, 'brick'), FOIL_FLOOR = foilMaps(false, 'tiles');
+const FOIL = foilMaps(false), FOIL_FLOOR = foilMaps(false, 'tiles');
 /* The aluminium room is lit by its own materials, not by scene lights: real lights have no walls to stop them here
    (they leaked into the main room) and every light costs time on every surface in the venue. Each material in the
    room gets a soft, dim lavender glow shaped like the photo: a little brighter toward the sofa wall and under the
    ceiling fixture, darker toward the floor corners. */
-const ALU_GLOW = { value:new THREE.Color('#9d98d6') }, ALU_LEVEL = { value:0.75 };
+const ALU_GLOW = { value:new THREE.Color('#bab8d6') }, ALU_LEVEL = { value:0.86 };
 function aluLit(mat, foil){
   mat.customProgramCacheKey = () => foil ? 'alu-foil' : 'alu';
   mat.onBeforeCompile = shader => {
@@ -2444,89 +2489,232 @@ function aluLit(mat, foil){
           diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(map, uv2).rgb*diffuse, mk*0.6);
         #endif
         float sheet = 0.78 + 0.3*(0.5 + 0.5*sin(vAW.x*0.9 + sin(vAW.z*1.3 + vAW.y)*1.7)) * (0.5 + 0.5*sin(vAW.z*0.7 - vAW.y*1.1 + 2.0));
-        diffuseColor.rgb *= sheet;`)
+        diffuseColor.rgb *= sheet;
+        if (vAW.y > 0.02 && vAW.y < 2.9){                       // taped seams between the hung sheets, every 62 cm
+          float sm = abs(fract((vAW.x + vAW.z)/0.62) - 0.5)*0.62;
+          diffuseColor.rgb *= 1.0 - 0.2*(1.0 - smoothstep(0.0, 0.014, sm)) + 0.12*(1.0 - smoothstep(0.014, 0.04, sm));
+        }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         float sofaWall = exp(-pow(vAW.x - (${ALU.x0.toFixed(2)} + 0.2), 2.0)/7.0);
         vec2 fx = vAW.xz - vec2(${((ALU.x0+ALU.x1)/2 + 1.5).toFixed(2)}, ${(ALU.z0 + 1.2).toFixed(2)});
         float fixture = exp(-dot(fx, fx)/3.0) * smoothstep(0.0, 2.9, vAW.y);
-        float shape = 0.09 + 0.16*sofaWall + 0.1*fixture + 0.04*smoothstep(0.0, 2.9, vAW.y);
-        totalEmissiveRadiance += diffuseColor.rgb * uAluCol * shape * uAluLvl;`);
+        float computerEnd = exp(-pow(vAW.x - (${(ALU.x1 - 0.8).toFixed(2)}), 2.0)/6.0);
+        float shape = 0.19 + 0.17*sofaWall + 0.13*computerEnd + 0.1*fixture + 0.07*smoothstep(0.0, 2.9, vAW.y);
+        totalEmissiveRadiance += diffuseColor.rgb * uAluCol * shape * uAluLvl;
+        // the room's three lamps, faked in the material (no real lights): soft falloff, and on the foil their
+        // reflections break up on every crease
+        {
+          vec3 V = normalize(vViewPosition);
+          vec3 lampP[3]; float lampI[3];
+          lampP[0] = vec3(${(ALU.x0 + 1.15).toFixed(2)}, 2.7, ${((ALU.z0+ALU.z1)/2 - 1.0).toFixed(2)}); lampI[0] = 1.0;    // spot on the sofa wall
+          lampP[1] = vec3(${(ALU.x1 - 2.2).toFixed(2)}, 2.8, ${((ALU.z0+ALU.z1)/2 - 0.5).toFixed(2)}); lampI[1] = 1.9;     // ceiling fixture by the computers
+          lampP[2] = vec3(${(ALU.x0 + 4.9).toFixed(2)}, 2.8, ${((ALU.z0+ALU.z1)/2 + 0.7).toFixed(2)}); lampI[2] = 0.5;
+          for (int i = 0; i < 3; i++){
+            vec3 d = (viewMatrix*vec4(lampP[i], 1.0)).xyz + vViewPosition;
+            float fall = lampI[i]/(1.0 + 0.45*dot(d, d));
+            vec3 L = normalize(d);
+            totalEmissiveRadiance += diffuseColor.rgb * uAluCol * max(dot(normal, L), 0.0) * fall * 0.3;
+            ${foil ? 'totalEmissiveRadiance += vec3(0.62, 0.64, 0.86) * pow(max(dot(normal, normalize(L + V)), 0.0), 28.0) * (fall*1.1 + 0.035);' : ''}
+          }
+        }`);
   };
   return mat;
 }
-const foilMat = (maps) => new THREE.MeshStandardMaterial({ ...maps, normalScale:new THREE.Vector2(1,1), color:'#c9cad6', metalness:.88, roughness:1,
+const foilMat = (maps) => new THREE.MeshStandardMaterial({ ...maps, normalScale:new THREE.Vector2(.42,.42), color:'#c9cad6', metalness:.88, roughness:1,
   envMap:aluRT.texture, envMapIntensity:0.22, side:THREE.DoubleSide });
-const foilPlain = aluLit(foilMat(FOIL), true), foilTagged = aluLit(foilMat(FOIL_TAGS), true), foilFloor = aluLit(foilMat(FOIL_FLOOR), true);
+const foilPlain = aluLit(foilMat(FOIL), true), foilFloor = aluLit(foilMat(FOIL_FLOOR), true);
 function foilPlane(w, h, pos, rotY, rotX, mat){
-  const geo = new THREE.PlaneGeometry(w, h), uv = geo.attributes.uv; for (let k=0;k<uv.count;k++) uv.setXY(k, uv.getX(k)*w/2.2, uv.getY(k)*h/2.2);   // 1 texture = 2.2 m
+  // 1 texture = 2.2 m on the floor (tiles show through); hung sheets crease finer, in long vertical drapes
+  const hung = mat === foilPlain, su = hung ? 1.25 : 2.2, sv = hung ? 3.4 : 2.2;
+  const geo = new THREE.PlaneGeometry(w, h), uv = geo.attributes.uv; for (let k=0;k<uv.count;k++) uv.setXY(k, uv.getX(k)*w/su, uv.getY(k)*h/sv);
   const m = new THREE.Mesh(geo, mat); m.position.copy(pos); m.rotation.set(rotX||0, rotY||0, 0); scene.add(m); return m;
 }
 { const cx = (ALU.x0+ALU.x1)/2, cz = (ALU.z0+ALU.z1)/2, w = ALU.x1-ALU.x0, d = ALU.z1-ALU.z0, H = HOARD_H;
   foilPlane(w, d, new THREE.Vector3(cx, 0.006, cz), 0, -Math.PI/2, foilFloor);                      // floor: foil over the tiles
-  foilPlane(w, d, new THREE.Vector3(cx, H, cz), 0, Math.PI/2, foilPlain);                           // ceiling
+  foilPlane(w, d, new THREE.Vector3(cx, H - 0.015, cz), 0, Math.PI/2, foilPlain);                   // ceiling (just under the building's beams)
   foilPlane(d, H, new THREE.Vector3(ALU.x0+0.03, H/2, cz), Math.PI/2, 0, foilPlain);                    // far end wall (sofa)
-  foilPlane(d, H, new THREE.Vector3(ALU.x1-0.03, H/2, cz), -Math.PI/2, 0, foilTagged);                  // tagged wall with the Atlas desk
-  foilPlane(w, H, new THREE.Vector3(cx, H/2, ALU.z1-0.03), Math.PI, 0, foilTagged);                     // long outer wall, tagged
+  foilPlane(d, H, new THREE.Vector3(ALU.x1-0.03, H/2, cz), -Math.PI/2, 0, foilPlain);                   // computer end (inked below)
+  foilPlane(w, H, new THREE.Vector3(cx, H/2, ALU.z1-0.03), Math.PI, 0, foilPlain);                     // long outer wall, wrapped like the rest
   foilPlane(DOOR.x0-ALU.x0, H, new THREE.Vector3((ALU.x0+DOOR.x0)/2, H/2, ALU.z0+0.03), 0, 0, foilPlain);   // inside of the hoarding
   foilPlane(ALU.x1-DOOR.x1, H, new THREE.Vector3((DOOR.x1+ALU.x1)/2, H/2, ALU.z0+0.03), 0, 0, foilPlain);
 }
-// furniture
+// furniture, laid out from the installation photos. Printed matter, screens, couch paint and the wall ink are cut
+// straight from those photos (alu/*.jpg, flattened to head-on textures).
 const greyMat = aluLit(new THREE.MeshStandardMaterial({ color:'#9ea0a8', roughness:.4, metalness:.7, envMap:aluRT.texture, envMapIntensity:.5 }));
-function graffitiSofaTexture(){
-  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d');
-  g.fillStyle = '#8f8e97'; g.fillRect(0,0,512,512);
-  for (let i=0;i<4000;i++){ g.fillStyle = `rgba(0,0,0,${Math.random()*0.08})`; g.fillRect(Math.random()*512, Math.random()*512, 2, 2); }
-  g.lineCap = 'round';
-  for (let t=0;t<26;t++){ g.strokeStyle = Math.random() < .5 ? '#1f2f8a' : '#15151a'; g.lineWidth = 3 + Math.random()*6; g.beginPath();
-    let x = Math.random()*512, y = Math.random()*512; g.moveTo(x,y); for (let k=0;k<6;k++){ x += (Math.random()-.4)*70; y += (Math.random()-.5)*50; g.quadraticCurveTo(x+20, y-30, x, y); } g.stroke(); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+const steelMat = aluLit(new THREE.MeshStandardMaterial({ color:'#8b8d96', roughness:.55, metalness:.35, envMap:aluRT.texture, envMapIntensity:.25 }));
+const wrapMat = aluLit(foilMat(FOIL), true);
+const blackMat = aluLit(new THREE.MeshStandardMaterial({ color:'#121216', roughness:.55, metalness:.2 }));
+const aluLoader = new THREE.TextureLoader();
+function aluTex(name, data){
+  const t = aluLoader.load('alu/' + name + '.jpg'); if (!data) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
-{ const sofaMat = aluLit(new THREE.MeshStandardMaterial({ map:graffitiSofaTexture(), roughness:.95 }));
-  const sofa = new THREE.Group(); sofa.position.set(ALU.x0 + 0.55, 0, (ALU.z0+ALU.z1)/2); sofa.rotation.y = Math.PI/2;
-  const add = (w,h,d,x,y,z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), sofaMat); m.position.set(x,y,z); sofa.add(m); };
-  add(2.0,.42,.9, 0,.21,0); add(2.0,.45,.22, 0,.62,-.34); add(.24,.6,.9, -.98,.3,0); add(.24,.6,.9, .98,.3,0); add(.84,.14,.62, -.44,.49,.06); add(.84,.14,.62, .44,.49,.06);
+// printed things keep a little light of their own so covers stay readable in the dim room
+const printMat = (tex, lift) => aluLit(new THREE.MeshStandardMaterial({ map:tex, emissiveMap:tex, emissive:new THREE.Color().setScalar(lift ?? 0.16), roughness:.8 }));
+function box(w, h, d, mat, x, y, z, parent){
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); (parent || scene).add(m); return m;
+}
+function tube(points, r, mat, parent){
+  const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))), 40, r, 6), mat); (parent || scene).add(m); return m;
+}
+
+// ---- blue marker all over the computer corner: the end wall, and the first 3.8 m of the long wall ----
+function inkWall(name, w, pos, rotY){
+  const mask = aluTex(name, true);
+  const nrm = FOIL.normalMap.clone(); nrm.wrapS = nrm.wrapT = THREE.RepeatWrapping; nrm.repeat.set(w/2.2, HOARD_H/2.2);   // ink follows the creases
+  const mat = aluLit(new THREE.MeshStandardMaterial({ color:'#134a9e', alphaMap:mask, normalMap:nrm, transparent:true, depthWrite:false,
+    roughness:.5, metalness:.25, envMap:aluRT.texture, envMapIntensity:.18, emissive:'#061a3c' }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, HOARD_H), mat); m.position.copy(pos); m.rotation.y = rotY; scene.add(m);
+}
+inkWall('ink_end', ALU.z1-ALU.z0, new THREE.Vector3(ALU.x1-0.036, HOARD_H/2, (ALU.z0+ALU.z1)/2), -Math.PI/2);
+inkWall('ink_long', 3.8, new THREE.Vector3(ALU.x1-0.03-1.9, HOARD_H/2, ALU.z1-0.036), Math.PI);
+
+// ---- the painted two-seater ----
+{ const W = 1.6, H = 0.66;
+  const front = printMat(aluTex('sofa_front'), 0.55), seat = printMat(aluTex('sofa_seat'), 0.22), side = printMat(aluTex('sofa_side'), 0.45);
+  const sofa = new THREE.Group(); sofa.position.set(ALU.x0 + 0.62, 0, (ALU.z0+ALU.z1)/2); sofa.rotation.y = Math.PI/2;
+  // box faces: +x, -x, +y, -y, +z, -z. Every front face takes its own piece of the head-on photo.
+  const part = (w, h, d, x, y, z) => {
+    const geo = new THREE.BoxGeometry(w, h, d), p = geo.attributes.position, uv = geo.attributes.uv;
+    for (let i = 16; i < 20; i++) uv.setXY(i, (p.getX(i) + x + W/2)/W, (p.getY(i) + y)/H);
+    const m = new THREE.Mesh(geo, [side, side, seat, side, front, side]); m.position.set(x, y, z); sofa.add(m);
+  };
+  part(W - .5, .22, .74, 0, .11, -.02);                                  // base
+  part(.25, H, .8, -(W/2 - .125), H/2, 0); part(.25, H, .8, W/2 - .125, H/2, 0);   // arms
+  part(W - .5, H, .2, 0, H/2, -.3);                                      // back
+  part(.545, .19, .6, -.277, .315, .1); part(.545, .19, .6, .277, .315, .1);        // seat cushions
   scene.add(sofa); }
-const bookColors = ['#c8b89a','#2e3a5c','#a33a2a','#e2dccb','#3c5a3e','#8a6a3a','#1d1d22'];
-const BOOK_MATS = bookColors.map(c => aluLit(new THREE.MeshStandardMaterial({ color:c, roughness:.8 })));   // shared: fewer materials
-function standWithBooks(x, z, h){
-  const top = new THREE.Mesh(new THREE.BoxGeometry(.42,.03,.32), greyMat); top.position.set(x, h, z); scene.add(top);
-  const leg = new THREE.Mesh(new THREE.BoxGeometry(.06,h,.12), greyMat); leg.position.set(x, h/2, z); scene.add(leg);
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(.2,.2,.015,24), greyMat); base.position.set(x,.008,z); scene.add(base);
-  let y = h + 0.015; const n = 3 + Math.floor(Math.random()*8);
-  for (let i=0;i<n;i++){ const th = .025 + Math.random()*.03, b = new THREE.Mesh(new THREE.BoxGeometry(.2+Math.random()*.08, th, .14+Math.random()*.06), BOOK_MATS[i % bookColors.length]);
-    b.position.set(x + (Math.random()-.5)*.04, y + th/2, z + (Math.random()-.5)*.03); b.rotation.y = (Math.random()-.5)*.4; scene.add(b); y += th; }
+
+// ---- books ----
+const PAGES = aluLit(new THREE.MeshStandardMaterial({ color:'#d9d4c6', roughness:.9, emissive:'#17161a' }));
+const COVER = {};
+const coverMat = n => COVER[n] || (COVER[n] = printMat(aluTex(n), n === 'bk_molecular' ? 0.1 : 0.2));
+const BOARD = {};
+const boardMat = c => BOARD[c] || (BOARD[c] = aluLit(new THREE.MeshStandardMaterial({ color:c, roughness:.8 })));
+function spineMat(title, bg, fg){
+  const c = document.createElement('canvas'); c.width = 512; c.height = 64; const g = c.getContext('2d');
+  g.fillStyle = bg; g.fillRect(0,0,512,64); g.fillStyle = fg; g.font = '600 34px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(title, 256, 34);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return printMat(t, 0.14);
 }
-standWithBooks(ALU.x0+0.9, ALU.z0+1.1, .78); standWithBooks(ALU.x0+1.4, ALU.z0+1.5, .62);
-standWithBooks(ALU.x0+0.9, ALU.z1-1.1, .78); standWithBooks(ALU.x0+1.5, ALU.z1-0.7, .62);
-// wall boxes above the sofa
-for (const [dz,y,w,h] of [[-0.9,2.05,.42,.34],[-0.7,1.6,.3,.3],[0.9,2.0,.34,.34]]){ const b = new THREE.Mesh(new THREE.BoxGeometry(.2,h,w), greyMat); b.position.set(ALU.x0+0.1, y, (ALU.z0+ALU.z1)/2 + dz); scene.add(b); }
-// foil-wrapped cart: against the hoarding just left of the doorway (seen from inside), so the entrance stays clear
-{ const cart = new THREE.Group(); cart.position.set(DOOR.x0 - 0.65, 0, ALU.z0 + 0.3);
-  for (const y of [.25,.6,.95]){ const sh = new THREE.Mesh(new THREE.BoxGeometry(.9,.03,.5), greyMat); sh.position.y = y; cart.add(sh); }
-  for (const [x,z] of [[-.43,-.23],[.43,-.23],[-.43,.23],[.43,.23]]){ const l = new THREE.Mesh(new THREE.BoxGeometry(.04,.95,.04), greyMat); l.position.set(x,.5,z); cart.add(l); }
-  scene.add(cart); }
-// Atlas desk: aluminium table, bench, monitor with a blue map on it
-{ const desk = new THREE.Group(); desk.position.set(ALU.x1 - 0.7, 0, (ALU.z0+ALU.z1)/2 + 0.3); desk.rotation.y = -Math.PI/2;
-  const top = new THREE.Mesh(new THREE.BoxGeometry(1.4,.04,.75), greyMat); top.position.y = .74; desk.add(top);
-  for (const [x,z] of [[-.66,-.33],[.66,-.33],[-.66,.33],[.66,.33]]){ const l = new THREE.Mesh(new THREE.BoxGeometry(.04,.74,.04), greyMat); l.position.set(x,.37,z); desk.add(l); }
-  const bench = new THREE.Mesh(new THREE.BoxGeometry(1.2,.04,.32), greyMat); bench.position.set(.4,.45,.75); desk.add(bench);
-  const c = document.createElement('canvas'); c.width = 320; c.height = 180; const g = c.getContext('2d');
-  g.fillStyle = '#05122e'; g.fillRect(0,0,320,180); g.strokeStyle = '#3f7bff'; g.lineWidth = 1.5;
-  for (let k=0;k<14;k++){ g.beginPath(); g.moveTo(0, 20+k*11); for (let x=0;x<=320;x+=16) g.lineTo(x, 20+k*11 + Math.sin(x*.03+k)*6); g.stroke(); }
-  g.fillStyle = '#9fc0ff'; g.font = '12px monospace'; g.fillText('ATLAS · 85.21°N 131.22°E', 10, 170);
-  const scrTex = new THREE.CanvasTexture(c); scrTex.colorSpace = THREE.SRGBColorSpace;
-  const mon = new THREE.Mesh(new THREE.BoxGeometry(.62,.36,.03), housingMat); mon.position.set(0,1.0,-.2); desk.add(mon);
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(.59,.33), new THREE.MeshBasicMaterial({ map:scrTex, toneMapped:false })); face.position.set(0,1.0,-.184); desk.add(face);
-  scene.add(desk); }
-// room light: cool lavender, as in the photos
-{ const cx = (ALU.x0+ALU.x1)/2, cz = (ALU.z0+ALU.z1)/2, H = HOARD_H;
-  // the whole foil box glows softly: a big dim panel under the ceiling (the photo's even lavender)
+let bseed = 41; const brnd = () => (bseed = (bseed*16807) % 2147483647)/2147483647;
+// w across the cover, d top-to-bottom. The cover's top points away from whoever stands in front (local -z).
+function book(o, x, y, z, yaw, parent){
+  const w = o.w ?? .15, d = o.d ?? .22, th = o.th ?? .03, board = boardMat(o.c || '#2b2b33');
+  const spine = o.spine ? spineMat(o.spine, o.c || '#222228', o.fg || '#ece7da') : board;
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, th, d), [PAGES, spine, o.cover ? coverMat(o.cover) : board, board, spine, PAGES]);
+  m.position.set(x, y + th/2, z); m.rotation.y = yaw || 0; (parent || scene).add(m); return y + th;
+}
+const filler = () => ({ c:['#cbbd9c','#27324f','#8f3327','#ded8c8','#33503a','#7a5c33','#1b1b20','#b98a2e','#55606e'][Math.floor(brnd()*9)],
+  w:.13 + brnd()*.06, d:.19 + brnd()*.06, th:.018 + brnd()*.025 });
 
-  // track spot on the rail by the long wall, washing the far wall with the sofa (the brighter patch in the photo)
+// ---- the four little steel lecterns with their stacks ----
+function stand(x, z, h, items){
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = Math.PI/2; scene.add(g);   // facing the room
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(.17,.17,.012,32), steelMat); base.position.y = .006; g.add(base);
+  box(.075, h, .012, steelMat, -.012, h/2, -.03, g); box(.012, h, .075, steelMat, .028, h/2, .004, g);
+  box(.36, .012, .27, steelMat, 0, h, 0, g);
+  box(.012, .055, .27, steelMat, -.18, h + .022, 0, g); box(.012, .055, .27, steelMat, .18, h + .022, 0, g);
+  items(g, h + .006);
+}
+const stack = (g, y, list) => { for (const o of list) y = book(o, (o.x||0) + (brnd()-.5)*.025, y, (o.z||0) + (brnd()-.5)*.02, o.yaw ?? (brnd()-.5)*.5, g); return y; };
+const cz = (ALU.z0+ALU.z1)/2;
+stand(ALU.x0 + 0.42, cz + 1.55, .60, (g, y) => stack(g, y, [filler(), { w:.17, d:.23, th:.035, c:'#e4e0d4' }, { w:.17, d:.22, th:.04, c:'#14141a', spine:'DYSTOPIA' },
+  filler(), filler(), filler(), { w:.15, d:.21, th:.03, c:'#d8d2c2' }]));
+stand(ALU.x0 + 1.05, cz + 1.12, .56, (g, y) => {
+  const top = stack(g, y, [{ w:.17, d:.23, th:.03, c:'#c9c5ba', x:-.05, z:-.03 }, { w:.17, d:.23, th:.028, c:'#ddd8cb', x:-.05, z:-.03 },
+    { w:.17, d:.24, th:.05, c:'#d9cfa4', spine:'SPHERES', fg:'#35415e', x:-.05, z:-.03 }, { w:.12, d:.18, th:.015, c:'#16213c', x:-.07, z:-.04 }]);
+  book({ cover:'bk_mask', w:.21, d:.125, th:.028 }, -.04, top, -.045, -.12, g);
+  book({ cover:'bk_ancestors', w:.152, d:.228, th:.032 }, -.075, y + .075, .085, 1.35, g);
+  book({ cover:'bk_infinity', w:.11, d:.17, th:.024 }, .095, y, .05, -.45, g); });
+stand(ALU.x0 + 1.05, cz - 1.25, .60, (g, y) => {
+  book({ cover:'bk_zone', w:.153, d:.228, th:.038, c:'#1d4f93', spine:'Barrett Watten   ZONE' }, .07, y, .085, .95, g);
+  book({ w:.2, d:.27, th:.012, c:'#223049' }, -.07, y - .045, .07, .22, g);                       // magazine tucked under the tray lip
+  const top = stack(g, y, [filler(), { w:.16, d:.23, th:.025, c:'#1d1c22', spine:'The Architecture of Ruinous Landscapes', z:-.04 }, { w:.17, d:.2, th:.022, c:'#e6e1d3', z:-.04 },
+    { w:.14, d:.2, th:.028, c:'#b8442f', z:-.04 }, { w:.15, d:.21, th:.018, c:'#a8231f', z:-.04 }, { w:.16, d:.22, th:.025, c:'#45617c', spine:'THE FOUR…', z:-.04 },
+    { w:.15, d:.22, th:.03, c:'#33333a', spine:'ZORAN ŽIVKOVIĆ', z:-.04 }, { w:.15, d:.21, th:.03, c:'#9a5a2c', spine:'SAMUEL R. DELANY', z:-.04 },
+    filler(), filler()].map(o => ({ ...o, z:-.04, x:-.02 })));
+  book({ cover:'bk_molecular', w:.15, d:.218, th:.034 }, -.02, top, -.03, .28, g); });
+stand(ALU.x0 + 0.42, cz - 1.78, .58, (g, y) => {
+  stack(g, y, [{ w:.14, d:.2, th:.04, c:'#c7a43a', x:-.08 }, { w:.13, d:.19, th:.025, c:'#7d9bb0', x:-.08 }]);
+  const t = stack(g, y, [{ w:.14, d:.2, th:.045, c:'#b3915c', x:.08 }]);
+  book({ cover:'bk_time', w:.14, d:.208, th:.04, c:'#8e2f2a' }, .075, t, .01, -.2, g); });
 
-  // ceiling fixture (vent / light box) near the entrance: a soft glowing panel, not a hot spot
-  const box = new THREE.Mesh(new THREE.BoxGeometry(.9, .06, .45), new THREE.MeshBasicMaterial({ color:new THREE.Color(0.32, 0.32, 0.42), toneMapped:false }));
-  box.position.set(cx + 1.5, H - 0.04, ALU.z0 + 1.2); scene.add(box);
+// ---- left lying around: the record on one arm, a little pile on a cushion, a few on the floor ----
+{ const sx = ALU.x0 + 0.62;
+  const rec = new THREE.Mesh(new THREE.BoxGeometry(.31, .006, .31), [PAGES, PAGES, coverMat('rec_yoko'), PAGES, PAGES, PAGES]);
+  rec.position.set(sx + .12, .664, cz + .66); rec.rotation.y = Math.PI/2 + .18; scene.add(rec);
+  let y = .41;
+  y = book({ cover:'bk_anthology', w:.235, d:.17, th:.055, c:'#e3d9a8' }, sx + .14, y, cz - .3, Math.PI/2 + .12);
+  y = book({ cover:'bk_mask', w:.2, d:.12, th:.028 }, sx + .12, y, cz - .31, Math.PI/2 - .3);
+  book({ cover:'bk_overload', w:.14, d:.208, th:.022 }, sx + .15, y, cz - .29, Math.PI/2 + .38);
+  book({ cover:'bk_time', w:.14, d:.208, th:.034, c:'#8e2f2a' }, ALU.x0 + 1.32, .008, cz + 1.42, 2.2);
+  book({ cover:'bk_infinity', w:.11, d:.17, th:.024 }, ALU.x0 + 1.4, .008, cz - .98, .7);
+  const q = book({ w:.17, d:.23, th:.03, c:'#d8d2c2' }, ALU.x0 + 0.78, .008, cz - 1.45, 1.1);
+  book({ cover:'bk_overload', w:.14, d:.208, th:.022 }, ALU.x0 + 0.79, q, cz - 1.44, .8); }
+
+// ---- on the sofa wall: two open cubbies, the comics, two thin books standing in the left one ----
+function cubby(z, y){
+  const s = .33, D = .17, x = ALU.x0 + .035;
+  box(D, .018, s, wrapMat, x + D/2, y - s/2, z); box(D, .018, s, wrapMat, x + D/2, y + s/2, z);
+  box(D, s, .018, wrapMat, x + D/2, y, z - s/2); box(D, s, .018, wrapMat, x + D/2, y, z + s/2);
+}
+function wallPicture(tex, w, h, x, y, z){ const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), printMat(tex, 0.85)); m.position.set(x, y, z); m.rotation.y = Math.PI/2; scene.add(m); }
+cubby(cz + .78, 1.90); cubby(cz - .42, 2.22);
+wallPicture(aluTex('boxbooks'), .31, .29, ALU.x0 + .05, 1.90, cz + .78);
+wallPicture(aluTex('comics'), .52, .26, ALU.x0 + .21, 2.21, cz + .76);
+
+// ---- the computer corner: square table, a bench along each wall, monitor, laptop, headphones, Magnetite ----
+{ const tx = ALU.x1 - 1.15, tz = ALU.z1 - 1.1, TOP = .75;
+  box(1.2, .028, 1.2, steelMat, tx, TOP, tz);
+  for (const [x,z] of [[-.58,-.58],[.58,-.58],[-.58,.58],[.58,.58]]) box(.035, TOP, .035, steelMat, tx + x, TOP/2, tz + z);
+  const bench = (x, z, lx, lz) => { box(lx, .025, lz, steelMat, x, .46, z);
+    for (const a of [-1, 1]) for (const b of [-1, 1]) box(.03, .46, .03, steelMat, x + a*(lx/2 - .04), .23, z + b*(lz/2 - .04)); };
+  bench(ALU.x1 - .23, ALU.z1 - 1.35, .32, 1.55);       // along the end wall
+  bench(ALU.x1 - 1.35, ALU.z1 - .23, 1.55, .32);       // along the long wall
+
+  const desk = new THREE.Group(); desk.position.set(tx, TOP + .014, tz); desk.rotation.y = Math.atan2(-1, -0.42); scene.add(desk);   // +z faces the room
+  const screen = (name, w, h) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map:aluTex(name), color:'#c4cbe0', toneMapped:false }));
+  // monitor on its foil-wrapped three-legged stand
+  box(.64, .375, .025, blackMat, 0, .33, 0, desk); box(.64, .028, .032, wrapMat, 0, .13, .003, desk);
+  const face = screen('scr_monitor', .62, .35); face.position.set(0, .332, .0135); desk.add(face);
+  box(.07, .15, .05, wrapMat, 0, .085, -.03, desk);
+  for (const [x,z] of [[-.25,.13],[.25,.1],[0,-.2]]) tube([[0,.045,-.03],[x*.5,.016,z*.5 - .015],[x,.009,z]], .011, wrapMat, desk);
+  // open laptop behind it, facing the benches
+  const lap = new THREE.Group(); lap.position.set(.2, 0, -.34); lap.rotation.y = Math.PI - .18; desk.add(lap);
+  box(.36, .016, .25, blackMat, 0, .008, 0, lap);
+  const lid = new THREE.Group(); lid.position.set(0, .016, -.12); lid.rotation.x = -.2; lap.add(lid);
+  box(.36, .235, .01, blackMat, 0, .118, 0, lid);
+  const ls = screen('scr_laptop', .34, .2); ls.position.set(0, .122, .0058); lid.add(ls);
+  const badge = new THREE.Mesh(new THREE.CircleGeometry(.017, 3), new THREE.MeshBasicMaterial({ color:'#49d12c', toneMapped:false })); badge.position.set(0, .125, -.0058); badge.rotation.y = Math.PI; lid.add(badge);
+  // headphones
+  const hp = new THREE.Group(); hp.position.set(-.34, 0, -.2); hp.rotation.y = .5; desk.add(hp);
+  const band = new THREE.Mesh(new THREE.TorusGeometry(.085, .011, 8, 24, Math.PI), blackMat); band.position.y = .05; hp.add(band);
+  for (const s of [-1,1]){ const cup = new THREE.Mesh(new THREE.CylinderGeometry(.048,.048,.045,20), blackMat); cup.rotation.z = Math.PI/2; cup.position.set(s*.085, .048, 0); hp.add(cup); }
+  // Magnetite, the talking stone
+  const stoneMat = aluLit(new THREE.MeshStandardMaterial({ color:'#63666f', roughness:.92, emissive:'#0b0c10' }));
+  const stone = new THREE.Group(); stone.position.set(.43, 0, .17); stone.rotation.y = -.28; desk.add(stone);
+  const geo = new THREE.IcosahedronGeometry(.1, 3), p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++){ const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = 1 + .09*Math.sin(x*47 + y*23)*Math.sin(z*39 - y*31);
+    p.setXYZ(i, x*n*1.2, Math.max(-.078, y*n*.92), Math.min(.066, z*n*.85)); }
+  geo.computeVertexNormals();
+  const body = new THREE.Mesh(geo, stoneMat); body.position.y = .078; stone.add(body);
+  box(.122, .072, .006, blackMat, .008, .078, .068, stone);
+  const ms = screen('scr_magnetite', .11, .062); ms.position.set(.008, .078, .0715); stone.add(ms);
+  for (const [x,y,z,r,rz] of [[.0,.178,-.005,.052,.25],[.07,.15,-.02,.045,-.7],[-.08,.12,-.04,.035,1.0]]){
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(r, r*1.25, 4), stoneMat); spike.position.set(x, y, z); spike.rotation.set(0, .6, rz); stone.add(spike); }
+  box(.026, .026, .004, boardMat('#1d6f9c'), -.078, .075, .067, stone);
+  const dot = (c, r, x, y, z) => { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 12), new THREE.MeshBasicMaterial({ color:c, toneMapped:false })); m.position.set(x, y, z); stone.add(m); };
+  dot('#cfd3da', .008, -.078, .075, .0695); dot('#ffb526', .004, .01, .036, .0715);
+  tube([[-.1,.14,0],[-.135,.11,.02],[-.14,.06,.025],[-.1,.05,.02]], .0022, boardMat('#a3231c'), stone);
+  tube([[-.1,.13,-.01],[-.15,.09,0],[-.13,.03,.01],[-.09,.04,.02]], .0022, boardMat('#c7a02a'), stone);
+  // cables: foil-wrapped down to the floor, one loose white loop
+  tube([[tx + .1, TOP + .02, tz + .05],[tx + .5, TOP + .02, tz + .3],[tx + .62, TOP - .1, tz + .45],[tx + .6, .05, tz + .52],[tx + .3, .02, ALU.z1 - .15]], .012, wrapMat);
+  tube([[tx + .55, TOP - .05, tz + .4],[tx + .45, .3, tz + .5],[tx + .62, .14, tz + .38],[tx + .46, .08, tz + .46],[tx + .6, .02, tz + .55]], .005, boardMat('#d6d6dc'));
+}
+// room: the foil-wrapped beam across the ceiling, and the ceiling fixture (vent / light box) near the computer corner
+{ const H = HOARD_H;
+  box(.3, .24, ALU.z1 - ALU.z0, wrapMat, ALU.x0 + 3.7, H - .12, cz);
+  const fx = new THREE.Mesh(new THREE.BoxGeometry(.45, .06, .9), new THREE.MeshBasicMaterial({ color:new THREE.Color(0.32, 0.32, 0.42), toneMapped:false }));
+  fx.position.set(ALU.x1 - 2.2, H - 0.04, cz - .5); scene.add(fx);
 }
 let aluFrame = 0;
 for (const o of scene.children.slice(ALU_FIRST_CHILD)) if (o !== aluCam) ALU_ZONE.push(o);
@@ -2945,7 +3133,7 @@ const IDLE_HIDE = 2.5;   // seconds of stillness before the cursor disappears
 }
 
 /* ---------- standing stance ("breathing" camera). amount 0 = off, 1 = default, 2 = twice as strong. ?still turns it off. */
-const BREATH = { amount: new URLSearchParams(location.search).has('still') ? 0 : 1, rate:0.22, w:0 };   // rate: breaths per second (~13 / min)
+const BREATH = { amount: new URLSearchParams(location.search).has('still') ? 0 : 2.2, rate:0.22, w:0 };   // rate: breaths per second (~13 / min)
 
 /* ---------- cursor look (mouse / trackpad, no clicking) ----------
    The cursor steers the view. Horizontal: a calm centre zone where nothing moves, then a turn speed that rises
@@ -3928,7 +4116,7 @@ function step(){
   FLY.y += (FLY.tgt - FLY.y)*(1 - Math.exp(-dt/0.55));                          // body lags behind the throttle
   const tNowF = performance.now()/1000, air = THREE.MathUtils.smoothstep(Math.abs(FLY.y - EYE), 0.1, 0.6);
   const hover = air*(Math.sin(tNowF*0.83)*0.025 + Math.sin(tNowF*1.37 + 1.1)*0.012);    // a drone never holds perfectly still
-  const walkBob = Math.sin(performance.now()*0.008)*Math.min(moving,0.3)*0.03*(1 - air);
+  const walkBob = Math.sin(performance.now()*0.008)*Math.min(moving,0.3)*0.055*(1 - air);
   // standing stance: a person in the audience is never perfectly still. Slow breathing lifts the head a few millimetres,
   // the weight shifts from foot to foot, and the head drifts and tilts a hair. All on non-repeating noise, so it never
   // reads as a loop; it fades out while walking or flying and settles back in once you stand.
