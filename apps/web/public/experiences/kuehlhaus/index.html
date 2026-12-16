@@ -4077,7 +4077,7 @@ function step(){
 
   // movement
   cursorLook(dt);
-  const speed = (keys.ShiftLeft || keys.ShiftRight) ? 3.4 : 1.5;
+  const speed = (keys.ShiftLeft || keys.ShiftRight) ? 3.4 : (stick.x || stick.y) ? 2.8 : 1.5;   // the joystick goes faster: a phone has no Shift
   let fx = 0, fz = 0;
   if (keys.KeyW || keys.ArrowUp) fz += 1; if (keys.KeyS || keys.ArrowDown) fz -= 1;
   if (keys.KeyA || keys.ArrowLeft) fx -= 1; if (keys.KeyD || keys.ArrowRight) fx += 1;
