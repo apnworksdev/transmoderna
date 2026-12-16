@@ -166,20 +166,21 @@
   body.idle, body.idle *{cursor:none!important;}   /* cursor hidden after resting still over the 3D view */
   #err{position:fixed;inset:auto 16px 50% 16px;z-index:9;text-align:center;color:var(--text);}
 
-  #lift{right:16px;display:flex;flex-direction:column;gap:8px;}
-  #lift button{width:52px;height:52px;border-radius:50%;background:rgba(20,18,24,.45);border:1px solid rgba(201,204,211,.35);font-size:16px;touch-action:none;user-select:none;-webkit-user-select:none;}
-  #lift button[aria-pressed="true"]{background:rgba(201,204,211,.55);color:#141218;}
   #stick{pointer-events:auto;left:16px;bottom:150px;width:104px;height:104px;border-radius:50%;
     border:1px solid rgba(201,204,211,.35);background:rgba(20,18,24,.35);touch-action:none;}
+  #stick span{position:absolute;left:0;right:0;bottom:9px;text-align:center;pointer-events:none;
+    font-size:9px;letter-spacing:.2em;text-indent:.2em;text-transform:uppercase;color:rgba(233,230,236,.55);}
   #knob{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;
     background:rgba(201,204,211,.55);box-shadow:0 2px 10px rgba(0,0,0,.4);pointer-events:none;}
   #more{display:none;}
-  #spots{display:none;left:16px;right:16px;top:calc(env(safe-area-inset-top,0px) + 64px);gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px;}
-  #spots::-webkit-scrollbar{display:none;}
-  #spots button{flex:0 0 auto;background:var(--panel);backdrop-filter:blur(6px);font-size:12px;padding:6px 10px;}
-  body.touch #spots{display:flex;}
   body.touch #intro .keys{display:none;}
   body:not(.touch) #intro .touchonly{display:none;}
+  /* touch: a short hint after entering, gone after the first drag */
+  #lookHint{position:fixed;z-index:5;left:50%;top:60%;transform:translate(-50%,-50%);pointer-events:none;white-space:nowrap;text-align:center;
+    font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--text);text-shadow:0 1px 3px rgba(0,0,0,.9), 0 0 12px rgba(0,0,0,.6);
+    opacity:0;visibility:hidden;transition:opacity .5s ease, visibility .5s;}
+  #lookHint b{display:block;margin-bottom:6px;font-size:22px;font-weight:400;letter-spacing:0;line-height:1;}
+  body.touch:not(.looked) #intro[hidden] ~ #lookHint{opacity:.85;visibility:visible;}
   @media (max-width:640px){
     #bar .grp{flex-wrap:wrap;min-width:0;}
     #bar select{max-width:calc(50vw - 70px);min-width:0;text-overflow:ellipsis;}
@@ -207,7 +208,7 @@
     --glass-blur:blur(18px) saturate(150%);
     --r-panel:16px; --r-ctl:9px;
   }
-  #bar, #vt, #cue, #dbg, #map, #sceneMenu, #intro .card, #spots button{
+  #bar, #vt, #cue, #dbg, #map, #sceneMenu, #intro .card{
     background:var(--glass);border:1px solid var(--glass-line);border-radius:var(--r-panel);
     backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
     box-shadow:0 10px 40px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.06);
@@ -269,8 +270,6 @@
   #plate h1{font-size:28px;letter-spacing:.02em;}
   #plate p{display:block;margin-top:8px;font-size:11px;line-height:1.55;color:rgba(233,230,236,.78);letter-spacing:.02em;}
   @media (max-width:640px){ #plate h1{font-size:20px;} #plate p{font-size:10px;margin-top:4px;} }
-  /* touch: the view-button row goes under the floating title instead of over it */
-  body.touch #spots{top:auto;}
   /* debug only: the settings row under the timeline (and the More toggle on phones) */
   body:not(.debug) #bar .rowbreak, body:not(.debug) #bar .rowbreak ~ .grp, body:not(.debug) #more{display:none!important;}
   /* playback info: plain floating letters under the title plate, no panel; never catches the mouse */
@@ -284,6 +283,23 @@
   /* quiet when not in use: the bar settles back a little while the cursor is elsewhere */
   #bar{transition:opacity .4s ease, background .4s ease;}
   body.idle #bar:not(:hover):not(:focus-within){opacity:.55;}
+  /* phones: two slim rows, transport and then the timeline */
+  @media (max-width:640px){
+    #bar{left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);padding:8px;gap:6px;}
+    #bar button{height:32px;}
+    #bar > .grp:first-child{flex:1 1 100%;flex-wrap:nowrap;gap:4px;}
+    #bar > .grp:first-child button{flex:1 1 auto;min-width:0;padding:0 2px;font-size:11px;}
+    #bar > .grp:first-child #play{flex:0 0 36px;}
+    #bar #tlGrp{flex-wrap:nowrap;gap:8px;}
+    #sceneBtn{min-width:0;gap:6px;padding:0 9px;font-size:11px;}
+    #sceneBtn .lbl{display:none;}
+    #scrubWrap{min-width:0;}
+    #scrub{height:32px;}
+    #tc{font-size:11px;}
+    #tc .total{display:none;}
+    #bar{z-index:6;}                              /* the scene list opens over the joystick */
+    #sceneMenu{background:rgba(30,28,36,.96);}
+  }
 </style>
 
 <div id="stage" aria-label="3D view of the Flip screen room"></div>
@@ -382,13 +398,7 @@
   </div>
 </div>
 
-<div class="hud" id="stick" hidden aria-label="Walk: drag the knob"><div id="knob"></div></div>
-<div class="hud" id="lift" hidden><button id="upBtn" aria-label="Rise">▲</button><button id="downBtn" aria-label="Sink">▼</button></div>
-<nav class="hud" id="spots" aria-label="Jump to a position">
-  <button data-view="foh">Front</button><button data-view="left">Left side</button><button data-view="right">Right side</button>
-  <button data-view="back">Far back</button><button data-view="inside">Inside</button><button data-view="behind">Behind</button>
-  <button data-view="entrance">Entrance</button><button data-view="texts">Texts</button><button data-view="alu">Aluminium</button>
-</nav>
+<div class="hud" id="stick" hidden aria-label="Walk: drag the knob"><span aria-hidden="true">Move</span><div id="knob"></div></div>
 
 <div id="intro" role="dialog" aria-label="How to move">
   <div class="card">
@@ -409,12 +419,12 @@
       <dt class="keys">E / Q</dt><dd class="keys">rise / sink, floaty like a drone</dd>
       <dt class="keys">Cursor</dt><dd class="keys">look around, no clicking needed</dd>
       <dt class="touchonly">Joystick</dt><dd class="touchonly">walk with your left thumb</dd>
-      <dt class="touchonly">▲ ▼</dt><dd class="touchonly">hold to rise or sink</dd>
       <dt class="touchonly">Drag</dt><dd class="touchonly">look around</dd>
     </dl>
     <span class="go">Click to enter</span>
   </div>
 </div>
+<div id="lookHint" aria-hidden="true"><b>↔</b>Drag to look around</div>
 <div id="err" hidden></div>
 <label class="hud" id="dbg" title="Show the video test panel and minimap (` key)"><input type="checkbox" id="dbgBox">Debug</label>
 <section class="hud" id="vt" aria-label="Video test">
@@ -3078,9 +3088,9 @@ const VIEWS = {
   behind:  { x:1.2,  z:-3.6, yaw:Math.PI },
 };
 const EYE = 1.65, RADIUS = 0.28;
-// drone-like height: E / Page Up to rise, Q / Page Down to sink (touch: the up/down buttons). Height eases in and out
+// drone-like height: E / Page Up to rise, Q / Page Down to sink (keyboard only). Height eases in and out
 // with inertia and lag, and hovers with a slight drift when you are off the ground.
-const FLY = { v:0, tgt:EYE, y:EYE, up:false, down:false, MIN:0.35, MAX:2.75 };
+const FLY = { v:0, tgt:EYE, y:EYE, MIN:0.35, MAX:2.75 };
 const tgt = { x:0, z:6.5, yaw:0, pitch:0 }, cur = { ...tgt };
 let lag = 0.35;
 let onViewJump = () => {};   // set by the cursor look below
@@ -3214,25 +3224,18 @@ function cursorLook(dt){
 const stick = { x:0, y:0 };
 const stickEl = document.getElementById('stick'), knob = document.getElementById('knob');
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-function enableTouchUI(){ document.body.classList.add('touch'); stickEl.hidden = false; document.getElementById('lift').hidden = false; fitTouchUI(); }
+function enableTouchUI(){ document.body.classList.add('touch'); stickEl.hidden = false; fitTouchUI(); }
 function fitTouchUI(){
   if (!document.body.classList.contains('touch')) return;
   const bar = document.getElementById('bar').getBoundingClientRect();
   stickEl.style.bottom = (innerHeight - bar.top + 14) + 'px';               // always just above the bottom bar
-  document.getElementById('lift').style.bottom = (innerHeight - bar.top + 14) + 'px';
   camera.fov = innerHeight > innerWidth ? 90 : 78; camera.updateProjectionMatrix();   // wider lens on phones
 }
 try { new ResizeObserver(fitTouchUI).observe(document.getElementById('bar')); } catch (e) {}
 // playback info sits just under the title plate, whatever height the plate has
 { const plate = document.getElementById('plate'), pb = document.getElementById('pbInfo');
-  const place = () => { const sp = document.getElementById('spots');   // on touch screens it goes below the view buttons
-    const below = document.body.classList.contains('touch') ? sp.getBoundingClientRect().bottom : plate.getBoundingClientRect().bottom;
-    pb.style.top = (below + 12) + 'px'; };
+  const place = () => { pb.style.top = (plate.getBoundingClientRect().bottom + 12) + 'px'; };
   document.getElementById('dbgBox').addEventListener('change', place);
-  try { new ResizeObserver(place).observe(plate); } catch (e) {} addEventListener('resize', place); place(); }
-// touch: keep the view-button row just under the title
-{ const plate = document.getElementById('plate'), spots = document.getElementById('spots');
-  const place = () => { spots.style.top = (plate.getBoundingClientRect().bottom + 10) + 'px'; };
   try { new ResizeObserver(place).observe(plate); } catch (e) {} addEventListener('resize', place); place(); }
 // keep the minimap just above the control bar, however many rows the bar wraps into
 { const barEl = document.getElementById('bar'), mapEl = document.getElementById('map');
@@ -3266,13 +3269,15 @@ canvas.addEventListener('pointerdown', e => {
 canvas.addEventListener('pointermove', e => {
   const t = looks.get(e.pointerId); if (!t) return;
   const dx = e.clientX - t.x, dy = e.clientY - t.y;
-  const sens = (camera.fov*Math.PI/180) / innerHeight;            // one screen-height of drag = one field of view
-  tgt.yaw += dx*sens; tgt.pitch = THREE.MathUtils.clamp(tgt.pitch + dy*sens, -1.2, 1.2);
+  const perPx = (camera.fov*Math.PI/180) / innerHeight;           // one screen-height of drag = one field of view
+  const sx = Math.max(perPx, (Math.PI/2) / innerWidth), sy = perPx*1.4;   // sideways: a swipe across the screen turns at least 90°
+  tgt.yaw += dx*sx; tgt.pitch = THREE.MathUtils.clamp(tgt.pitch + dy*sy, -1.2, 1.2);
   t.moved += Math.abs(dx) + Math.abs(dy); t.x = e.clientX; t.y = e.clientY;
+  if (t.moved > 40) document.body.classList.add('looked');       // the hint has done its job
 });
 const endLook = e => {
   const t = looks.get(e.pointerId); looks.delete(e.pointerId); if (!t) return;
-  // tap-to-walk removed on touch: joystick + position buttons only
+  // tap-to-walk removed on touch: the joystick is the only way to walk
 };
 canvas.addEventListener('pointerup', endLook); canvas.addEventListener('pointercancel', endLook);
 
@@ -3346,11 +3351,6 @@ function holdButton(id, key){
   b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointerleave', off); b.addEventListener('pointercancel', off);
   b.addEventListener('contextmenu', e => e.preventDefault());
 }
-{ const hb = (id, k) => { const b = document.getElementById(id), on = e => { e.preventDefault(); FLY[k] = true; b.setAttribute('aria-pressed','true'); },
-      off = () => { FLY[k] = false; b.setAttribute('aria-pressed','false'); };
-    b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointerleave', off); b.addEventListener('pointercancel', off);
-    b.addEventListener('contextmenu', e => e.preventDefault()); };
-  hb('upBtn', 'up'); hb('downBtn', 'down'); }
 holdButton('strobeBtn','all'); holdButton('floatBtn','float');
 
 const soundBtn = document.getElementById('soundBtn');
@@ -3362,10 +3362,6 @@ function toggleSmoke(){ smokeForce = !smokeForce; smokeBtn.setAttribute('aria-pr
 smokeBtn.addEventListener('click', () => { toggleSmoke(); smokeBtn.blur(); });
 const barEl = document.getElementById('bar'), moreBtn = document.getElementById('more');
 moreBtn.addEventListener('click', () => { const open = barEl.classList.toggle('open'); moreBtn.setAttribute('aria-expanded', open); moreBtn.textContent = open ? 'Less' : 'More'; });
-document.querySelectorAll('#spots button').forEach(b => b.addEventListener('click', () => {
-  setView(b.dataset.view); autoTarget = null; document.getElementById('view').value = b.dataset.view;
-  document.querySelectorAll('#spots button').forEach(x => x.setAttribute('aria-pressed', x === b));
-}));
 const fmt = s => `${String(Math.floor(s/60)).padStart(2,'0')}:${String(Math.floor(s%60)).padStart(2,'0')}`;
 
 /* ---------- scenes ----------
@@ -4109,7 +4105,7 @@ function step(){
   let dy = tgt.yaw - cur.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); cur.yaw += dy*kR;
   cur.pitch += (tgt.pitch-cur.pitch)*kR;
   const moving = Math.hypot(tgt.x-cur.x, tgt.z-cur.z);
-  const lift = ((keys.KeyE || keys.PageUp || FLY.up) ? 1 : 0) - ((keys.KeyQ || keys.PageDown || FLY.down) ? 1 : 0);
+  const lift = ((keys.KeyE || keys.PageUp) ? 1 : 0) - ((keys.KeyQ || keys.PageDown) ? 1 : 0);
   FLY.v += (lift*0.8 - FLY.v)*(1 - Math.exp(-dt*(lift ? 1.6 : 2.4)));          // throttle eases in, glides to a stop
   FLY.tgt = THREE.MathUtils.clamp(FLY.tgt + FLY.v*dt, FLY.MIN, FLY.MAX);
   if (FLY.tgt === FLY.MIN || FLY.tgt === FLY.MAX) FLY.v *= Math.exp(-dt*6);
@@ -4134,7 +4130,7 @@ function step(){
   // UI
   { const L = showLength(); if (+scrub.max !== L) scrub.max = L;
     if (!scrubbing) scrub.value = showT.toFixed(1);
-    tc.innerHTML = `<b>${fmt(showT)}</b> / ${fmt(L)}`; sceneUI(showT, L); }
+    tc.innerHTML = `<b>${fmt(showT)}</b><span class="total"> / ${fmt(L)}</span>`; sceneUI(showT, L); }
 
   if (document.body.classList.contains('debug')) drawMap();
 
