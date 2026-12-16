@@ -154,11 +154,6 @@
   body.touch #vt{top:calc(env(safe-area-inset-top,0px) + 106px);}
   @media (max-width:640px){ #vt{top:calc(env(safe-area-inset-top,0px) + 106px);} }
   /* debug mode: the video test panel only shows when the Debug box is ticked */
-  #dbg{top:calc(env(safe-area-inset-top,0px) + 16px);right:16px;display:flex;align-items:center;gap:6px;cursor:pointer;
-    background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(6px);padding:5px 10px;
-    font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);user-select:none;-webkit-user-select:none;}
-  #dbg input{margin:0;accent-color:var(--alu);cursor:pointer;}
-  body.debug #dbg{color:var(--alu);}
   body:not(.debug) #vt, body:not(.debug) #map{display:none!important;}   /* video test panel and minimap: debug only */
   body.debug #vt{top:calc(env(safe-area-inset-top,0px) + 56px);}
   body.debug.touch #vt{top:calc(env(safe-area-inset-top,0px) + 106px);}
@@ -208,7 +203,7 @@
     --glass-blur:blur(18px) saturate(150%);
     --r-panel:16px; --r-ctl:9px;
   }
-  #bar, #vt, #cue, #dbg, #map, #sceneMenu, #intro .card{
+  #bar, #vt, #cue, #map, #sceneMenu, #intro .card{
     background:var(--glass);border:1px solid var(--glass-line);border-radius:var(--r-panel);
     backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
     box-shadow:0 10px 40px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.06);
@@ -216,7 +211,6 @@
   #bar{left:24px;right:24px;bottom:calc(env(safe-area-inset-bottom,0px) + 20px);padding:10px 14px;}
   #bar .rowbreak{border-top-color:var(--glass-line);margin:0 -14px;flex-basis:calc(100% + 28px);}
   #plate{border-radius:12px;box-shadow:0 10px 40px rgba(0,0,0,.3);}
-  #dbg{border-radius:999px;padding:5px 12px;}
   #map{border-radius:14px;}
   #intro{background:rgba(6,5,8,.35);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);}
   #intro .card{border-radius:20px;background:rgba(30,28,36,.62);}
@@ -224,7 +218,7 @@
   #intro .card{max-width:380px;text-align:center;padding:26px 28px 24px;}
   #intro .tag{display:block;width:75%;height:auto;margin:0 auto 6px;filter:drop-shadow(0 2px 6px rgba(0,0,0,.55));}
   #intro dl{text-align:left;width:max-content;max-width:100%;margin:14px auto 20px;}
-  #intro .about{margin:10px 0 0;padding:0 0 14px;border-bottom:1px solid var(--glass-line);}
+  #intro .about{margin:10px 0 0;}
   #intro .about h2{margin:0;font-size:22px;letter-spacing:.01em;}
   #intro .about h2 span{display:block;margin-top:4px;font-family:inherit;font-stretch:normal;font-weight:400;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);}
   #intro .about .coord{margin:8px 0 0;font-size:12px;color:var(--alu);letter-spacing:.04em;}
@@ -283,6 +277,26 @@
   /* quiet when not in use: the bar settles back a little while the cursor is elsewhere */
   #bar{transition:opacity .4s ease, background .4s ease;}
   body.idle #bar:not(:hover):not(:focus-within){opacity:.55;}
+  /* brand textures, laid at half strength over the floating glass: brushed alu on the control bar, scratched black on the intro card.
+     --tex-* sets how strong each one is. */
+  :root{ --tex-bar:.95; --tex-card:.5; }
+  #bar::before, #intro .card::before{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;}
+  #bar::before{background:url(ui/alu.jpg) center/cover, #3d3c45;background-blend-mode:multiply;opacity:var(--tex-bar);}   /* multiply only darkens: #3d3c45 is the brightest it can get */
+  #bar{border-color:rgba(255,255,255,.1);box-shadow:0 10px 40px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.08), inset 0 -10px 20px rgba(0,0,0,.22);}
+  #bar .grp > button, #sceneBtn, #more{background:rgba(12,11,15,.58);}
+  #bar .grp > button:hover, #sceneBtn:hover, #more:hover{background:rgba(12,11,15,.8);}
+  #bar .grp > button[aria-pressed="true"]{background:rgba(220,223,230,.88);color:#141218;}
+  #sceneBtn .lbl{color:#b4b0bd;}
+  #bar label.k{color:var(--text);}
+  #tc, #tc b{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.9), 0 0 8px rgba(0,0,0,.6);}
+  #scrub::-webkit-slider-runnable-track{background:rgba(10,10,14,.55);}
+  #scrub::-moz-range-track{background:rgba(10,10,14,.55);}
+  #sceneTicks i{background:#e9e6ec;opacity:.55;}
+  #sceneTicks i.on{background:var(--live);opacity:1;}
+  #intro .card{position:relative;isolation:isolate;border-color:rgba(255,255,255,.18);
+    background:linear-gradient(165deg, rgba(255,255,255,.14), rgba(255,255,255,.02) 42%, rgba(0,0,0,.22)), rgba(58,54,70,.58);
+    box-shadow:0 24px 70px rgba(0,0,0,.55), 0 4px 14px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.34), inset 0 -2px 0 rgba(0,0,0,.35), inset 0 -22px 44px rgba(0,0,0,.28);}
+  #intro .card::before{background:url(ui/scratched-lines.jpg) center/cover, url(ui/scratched.jpg) center/cover;background-blend-mode:screen;opacity:var(--tex-card);}
   /* phones: two slim rows, transport and then the timeline */
   @media (max-width:640px){
     #bar{left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);padding:8px;gap:6px;}
@@ -332,7 +346,6 @@
     <button id="strobeBtn" title="Hold, or hold Space">Strobe</button>
     <button id="floatBtn" title="Hold, or hold G: screens drift toward you">Float</button>
     <button id="smokeBtn" aria-pressed="false" title="Fog fires by itself at random; press (F) to keep it on">Smoke</button>
-    <button id="soundBtn" aria-pressed="false" title="Sound on / off (M)">Sound</button>
   </div>
   <button id="more" aria-expanded="false" aria-controls="bar">More</button>
   <div class="grp grow" id="tlGrp">
@@ -426,7 +439,6 @@
 </div>
 <div id="lookHint" aria-hidden="true"><b>↔</b>Drag to look around</div>
 <div id="err" hidden></div>
-<label class="hud" id="dbg" title="Show the video test panel and minimap (` key)"><input type="checkbox" id="dbgBox">Debug</label>
 <section class="hud" id="vt" aria-label="Video test">
   <button id="vtHead" aria-expanded="true" aria-controls="vtBody"><span>Video test</span><span id="vtStat">tap to start</span><span id="vtChev">▾</span></button>
   <video id="vid" playsinline webkit-playsinline loop preload="auto" aria-label="Source file preview"></video>
@@ -3119,16 +3131,8 @@ const intro = document.getElementById('intro');
 intro.addEventListener('click', () => { intro.hidden = true; VT.start(); });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
-/* ---------- debug mode: hides / shows the video test panel and the minimap. Off by default; ?debug in the URL or the ` key also turn it on,
-   and the choice is remembered in this browser. */
-{ const box = document.getElementById('dbgBox');
-  const set = on => { document.body.classList.toggle('debug', on); box.checked = on; try { localStorage.setItem('flipDebug', on ? '1' : '0'); } catch (e) {} };
-  let start = new URLSearchParams(location.search).has('debug');
-  if (!start){ try { start = localStorage.getItem('flipDebug') === '1'; } catch (e) {} }
-  set(start);
-  box.addEventListener('change', () => { set(box.checked); box.blur(); });
-  addEventListener('keydown', e => { if (e.code === 'Backquote' && !e.repeat && e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT') set(!box.checked); });
-}
+/* ---------- debug mode (video test panel, minimap, extra settings): only with ?debug in the address ---------- */
+if (new URLSearchParams(location.search).has('debug')) document.body.classList.add('debug');
 
 /* ---------- idle cursor: hides after the mouse rests still over the 3D view, back on any movement.
    Never hides over the controls, so buttons always stay findable. ?cursor in the URL keeps it visible. */
@@ -3235,7 +3239,6 @@ try { new ResizeObserver(fitTouchUI).observe(document.getElementById('bar')); } 
 // playback info sits just under the title plate, whatever height the plate has
 { const plate = document.getElementById('plate'), pb = document.getElementById('pbInfo');
   const place = () => { pb.style.top = (plate.getBoundingClientRect().bottom + 12) + 'px'; };
-  document.getElementById('dbgBox').addEventListener('change', place);
   try { new ResizeObserver(place).observe(plate); } catch (e) {} addEventListener('resize', place); place(); }
 // keep the minimap just above the control bar, however many rows the bar wraps into
 { const barEl = document.getElementById('bar'), mapEl = document.getElementById('map');
@@ -3353,10 +3356,8 @@ function holdButton(id, key){
 }
 holdButton('strobeBtn','all'); holdButton('floatBtn','float');
 
-const soundBtn = document.getElementById('soundBtn');
 let soundTouched = false;
-function setSound(v){ Sound.setOn(v); soundBtn.setAttribute('aria-pressed', v); }
-soundBtn.addEventListener('click', () => { soundTouched = true; setSound(!Sound.on); soundBtn.blur(); });
+function setSound(v){ Sound.setOn(v); }
 const smokeBtn = document.getElementById('smokeBtn');
 function toggleSmoke(){ smokeForce = !smokeForce; smokeBtn.setAttribute('aria-pressed', smokeForce); }   // override: keep the machine on
 smokeBtn.addEventListener('click', () => { toggleSmoke(); smokeBtn.blur(); });
@@ -4020,16 +4021,16 @@ function step(){
   // each one lifting off at its own moment, hesitating, sometimes shivering, half turning to watch you.
   // The longer you hold, the further they wander. On release they sink back to the wall.
   floatHold = strobeHold.float ? floatHold + dt : Math.max(0, floatHold - dt*1.2);
-  const floatAmp = Math.min(4, Math.exp(Math.max(0, floatHold - 1.5)*0.3));   // growth kicks in after 1.5 s of holding             // 1× at first, ~2× after 2.3 s, ~4× (cap) after 4.6 s
-  floatW += ((strobeHold.float ? 1 : 0) - floatW) * (1 - Math.exp(-dt/(strobeHold.float ? 4.0 : 4.5)));
+  const floatAmp = Math.min(4, Math.exp(Math.max(0, floatHold - 0.8)*0.3));   // growth kicks in after 0.8 s of holding             // 1× at first, ~2× after 2.3 s, ~4× (cap) after 4.6 s
+  floatW += ((strobeHold.float ? 1 : 0) - floatW) * (1 - Math.exp(-dt/(strobeHold.float ? 0.7 : 2.0)));
   if (floatW > 0.0005 || floatT){
     const cdt = Math.min(dt, 1/30);
     floatT += cdt;
-    const ft = floatT, A = floatAmp, kQ = 1 - Math.exp(-dt/3.4);   // drag: the screens trail their targets
+    const ft = floatT, A = floatAmp, kQ = 1 - Math.exp(-dt/1.1);   // drag: the screens trail their targets
     let maxOff = 0;
     for (const S of screenGroups){
       const k = S.seed;
-      if (!S.cur){ S.cur = S.home.clone(); S.cq = S.q0.clone(); S.v = new THREE.Vector3(); S.tt = 0; S.delay = fhash(k*7.1)*0.4; S.wob = 0; S.wobV = 0; S.ew = 0; }
+      if (!S.cur){ S.cur = S.home.clone(); S.cq = S.q0.clone(); S.v = new THREE.Vector3(); S.tt = 0; S.delay = fhash(k*7.1)*0.12; S.wob = 0; S.wobV = 0; S.ew = 0; }
       S.tt += cdt*(0.25 + 1.1*Math.pow(fnoise(ft*0.05 + k*3.3)*0.5 + 0.5, 2));                   // own clock: stalls, then drifts on
       const T = S.tt, wi = THREE.MathUtils.clamp((floatW - S.delay)/(1 - S.delay), 0, 1), ew = wi*wi*(3 - 2*wi);
       const ox = ffbm(T*0.07 + k*11.0)*1.5*A, oy = ffbm(T*0.06 + k*23.0)*0.45*Math.min(A, 2.2);
@@ -4043,7 +4044,7 @@ function step(){
       FLOAT_E.set(ffbm(T*0.05 + k*13.0)*0.18*ew, 0, ffbm(T*0.045 + k*17.0)*0.14*Math.min(A, 2.5)*ew);  // slow lean and roll
       FLOAT_Q2.multiply(FLOAT_Q3.setFromEuler(FLOAT_E));
       // heavy, damped spring toward the target (the drag), integrated with velocity so collisions can push them around
-      FLOAT_V.subVectors(FLOAT_P, S.cur); S.v.addScaledVector(FLOAT_V, 0.28*cdt); S.v.multiplyScalar(Math.exp(-cdt*1.1));
+      FLOAT_V.subVectors(FLOAT_P, S.cur); S.v.addScaledVector(FLOAT_V, 1.4*cdt); S.v.multiplyScalar(Math.exp(-cdt*2.0));
       S.cur.addScaledVector(S.v, cdt); S.cq.slerp(FLOAT_Q2, kQ); S.ew = ew;
     }
     // screen ↔ screen collisions: soft spheres; pairs that start tiled on the wall only collide once they come closer than home
