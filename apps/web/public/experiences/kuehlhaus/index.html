@@ -216,6 +216,11 @@
   #intro .card{max-width:380px;text-align:center;padding:26px 28px 24px;}
   #intro .tag{display:block;width:75%;height:auto;margin:0 auto 6px;filter:drop-shadow(0 2px 6px rgba(0,0,0,.55));}
   #intro dl{text-align:left;width:max-content;max-width:100%;margin:14px auto 20px;}
+  #intro .sep{grid-column:1/-1;height:1px;background:var(--line);margin:5px 0;}
+  #intro dd.sep{display:none;}
+  #intro dd{color:var(--text);opacity:.78;text-shadow:0 1px 3px rgba(0,0,0,.8);}
+  #intro .card{box-sizing:border-box;max-height:calc(100dvh - 32px);overflow-y:auto;}
+  @media (max-height:700px){ #intro .tag{width:44%;} #intro dl{margin:10px auto 12px;gap:2px 14px;} #intro .card{padding-top:16px;padding-bottom:16px;} }   /* short windows: smaller tag so the keys fit */
   #intro .about{margin:10px 0 0;}
   #intro .about h2{margin:0;font-size:22px;letter-spacing:.01em;}
   #intro .about h2 span{display:block;margin-top:4px;font-family:inherit;font-stretch:normal;font-weight:400;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);}
@@ -342,8 +347,8 @@
   <div class="grp">
     <button id="play" aria-label="Pause show">❚❚</button>
     <button id="strobeBtn" title="Hold, or hold Space">Strobe</button>
-    <button id="floatBtn" title="Hold, or hold G: screens drift toward you">Float</button>
-    <button id="smokeBtn" aria-pressed="false" title="Fog fires by itself at random; press (F) to keep it on">Smoke</button>
+    <button id="floatBtn" title="Hold, or hold F: screens drift toward you">Float</button>
+    <button id="smokeBtn" aria-pressed="false" title="Fog fires by itself at random; press (G) to keep it on">Smoke</button>
   </div>
   <button id="more" aria-expanded="false" aria-controls="bar">More</button>
   <div class="grp grow" id="tlGrp">
@@ -426,9 +431,13 @@
       <p class="desc" hidden>Step inside Transmoderna’s architecture of 24 fragmented screens and its reactive lightscape, as installed at Kühlhaus, Berlin, September 9–13, 2026.</p>
     </div>
     <dl>
-      <dt class="keys">W A S D</dt><dd class="keys">walk (arrow keys work too)</dd>
+      <dt class="keys">W A S D</dt><dd class="keys">walk (or arrows), Shift to go faster</dd>
       <dt class="keys">E / Q</dt><dd class="keys">rise / sink, floaty like a drone</dd>
-      <dt class="keys">Cursor</dt><dd class="keys">look around, no clicking needed</dd>
+      <dt class="keys">Cursor</dt><dd class="keys">look around (C turns it off)</dd>
+      <dt class="keys sep" aria-hidden="true"></dt><dd class="keys sep" aria-hidden="true"></dd>
+      <dt class="keys">Space</dt><dd class="keys">hold for strobe</dd>
+      <dt class="keys">F</dt><dd class="keys">hold to float the screens</dd>
+      <dt class="keys">G</dt><dd class="keys">smoke on / off</dd>
       <dt class="touchonly">Joystick</dt><dd class="touchonly">walk with your left thumb</dd>
       <dt class="touchonly">Drag</dt><dd class="touchonly">look around</dd>
     </dl>
@@ -3113,15 +3122,15 @@ addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
   keys[e.code] = true;
   if (e.code === 'Space'){ strobeHold.all = true; e.preventDefault(); }       // hold: all strobes together
-  if (e.code === 'KeyG') strobeHold.float = true;                              // hold: one at a time, around the room
+  if (e.code === 'KeyF') strobeHold.float = true;                              // hold: one at a time, around the room
   if (e.code === 'KeyP' && !e.repeat) togglePlay();
   if (e.code === 'Comma' || e.code === 'Period') seekTo(showT + (e.code === 'Period' ? 10 : -10), true);   // jump 10 s back / forward
-  if (e.code === 'KeyF' && !e.repeat) toggleSmoke();
+  if (e.code === 'KeyG' && !e.repeat) toggleSmoke();
   if (e.code === 'KeyM' && !e.repeat){ soundTouched = true; setSound(!Sound.on); }
   const LASER_KEYS = { Digit1:'curtains', Digit2:'wave', Digit3:'sweep', Digit4:'random', Digit5:'dome', Digit6:'ripple', Digit7:'spectrum', Digit8:'shock', Digit9:'spinner', Digit0:'glitch', Minus:'gravity', KeyL:'off' };
   if (LASER_KEYS[e.code] && !e.repeat) window.photon.trigger(LASER_KEYS[e.code]);
 });
-addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'Space') strobeHold.all = false; if (e.code === 'KeyX') strobeHold.chase = false; if (e.code === 'KeyG') strobeHold.float = false; });
+addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'Space') strobeHold.all = false; if (e.code === 'KeyX') strobeHold.chase = false; if (e.code === 'KeyF') strobeHold.float = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 
 const canvas = renderer.domElement;
